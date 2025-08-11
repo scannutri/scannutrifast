@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🍎 FastScanNutri - Teste Frontend</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #2d3748;
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        .upload-section {
+            border: 2px dashed #cbd5e0;
+            border-radius: 8px;
+            padding: 30px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        .file-input {
+            margin: 10px 0;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+        }
+        .btn {
+            background: #4299e1;
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        .btn:hover {
+            background: #3182ce;
+        }
+        .btn:disabled {
+            background: #a0aec0;
+            cursor: not-allowed;
+        }
+        .loading {
+            color: #4299e1;
+            font-style: italic;
+            text-align: center;
+            margin: 20px 0;
+        }
+        .resultado {
+            background: #f7fafc;
+            border: 1px solid #e2e8f0;
+            border-radius: 8px;
+            padding: 20px;
+            margin-top: 20px;
+        }
+        .ingrediente {
+            background: #edf2f7;
+            margin: 10px 0;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 4px solid #4299e1;
+        }
+        .macros {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 15px 0;
+        }
+        .macro-item {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            text-align: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        .error {
+            background: #fed7d7;
+            color: #c53030;
+            padding: 15px;
+            border-radius: 6px;
+            margin: 15px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🍎 FastScanNutri - Análise Nutricional</h1>
+        
+        <div class="upload-section">
+            <h3>📸 Envie uma foto do seu prato</h3>
+            <input type="file" id="imageInput" accept="image/*" class="file-input">
+            <br>
+            <button onclick="analisarImagem()" class="btn" id="analyzeBtn">Analisar Imagem</button>
+        </div>
+        
+        <div id="loading" class="loading" style="display: none;">
+            🔄 Analisando imagem, aguarde...
+        </div>
+        
+        <div id="error" class="error" style="display: none;"></div>
+        
+        <div id="resultado" class="resultado" style="display: none;"></div>
+    </div>
+
+    <script>
+        const API_BASE_URL = 'http://localhost:8000';
+
+        async function analisarImagem() {
+            const fileInput = document.getElementById('imageInput');
+            const file = fileInput.files[0];
+            
+            if (!file) {
+                showError('Por favor, selecione uma imagem primeiro!');
+                return;
+            }
+
+            // Mostrar loading
+            showLoading(true);
+            hideError();
+            hideResult();
+
+            // Preparar dados
+            const formData = new FormData();
+            formData.append('image', file);
+            formData.append('user_id', 'usuario_' + Date.now());
+            formData.append('nome', file.name);
+
+            try {
+                const response = await fetch(`${API_BASE_URL}/analyze`, {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!response.ok) {
+                    throw new Error(`Erro HTTP: ${response.status} - ${response.statusText}`);
+                }
+
+                const dados = await response.json();
+                mostrarResultado(dados);
+
+            } catch (error) {
+                console.error('Erro:', error);
+                showError('Erro ao analisar imagem: ' + error.message);
+            } finally {
+                showLoading(false);
+            }
+        }
+
+        function mostrarResultado(dados) {
+            const resultadoDiv = document.getElementById('resultado');
+            
+            let html = `
+                <h2>🍽️ ${dados.short_name}</h2>
+                <p><strong>Descrição:</strong> ${dados.overview}</p>
+                
+                <div class="macros">
+                    <div class="macro-item">
+                        <h4>🔥 Calorias</h4>
+                        <p>${dados.total_calories_kcal.low} - ${dados.total_calories_kcal.high} kcal</p>
+                    </div>
+                    <div class="macro-item">
+                        <h4>🥩 Proteínas</h4>
+                        <p>${dados.total_macros.proteins.low} - ${dados.total_macros.proteins.high}g</p>
+                    </div>
+                    <div class="macro-item">
+                        <h4>🍞 Carboidratos</h4>
+                        <p>${dados.total_macros.carbs.low} - ${dados.total_macros.carbs.high}g</p>
+                    </div>
+                    <div class="macro-item">
+                        <h4>🥑 Gorduras</h4>
+                        <p>${dados.total_macros.fat.low} - ${dados.total_macros.fat.high}g</p>
+                    </div>
+                </div>
+                
+                <h3>🥘 Ingredientes Identificados:</h3>
+            `;
+
+            dados.items.forEach(item => {
+                const typeEmoji = {
+                    'carb': '🍞',
+                    'protein': '🥩', 
+                    'fat': '🥑',
+                    'veggie': '🥬',
+                    'vegetable': '🥬',
+                    'fruit': '🍎'
+                };
+                
+                html += `
+                    <div class="ingrediente">
+                        <h4>${typeEmoji[item.type] || '🍽️'} ${item.name} (${item.type})</h4>
+                        <p><strong>Porção:</strong> ${item.portion_size}</p>
+                        <p><strong>Calorias:</strong> ${item.calories_kcal.low}-${item.calories_kcal.high} kcal</p>
+                        <p><strong>Macros:</strong> Proteína: ${item.macros_g.protein}g | Carbs: ${item.macros_g.carbs}g | Gordura: ${item.macros_g.fat}g</p>
+                        ${item.cooking_method ? `<p><strong>Preparo:</strong> ${item.cooking_method}</p>` : ''}
+                        <p><em>${item.assumptions}</em></p>
+                    </div>
+                `;
+            });
+
+            html += `
+                <div style="margin-top: 20px; padding: 15px; background: #e6fffa; border-radius: 6px;">
+                    <h4>📝 Observações:</h4>
+                    <p>${dados.notes}</p>
+                </div>
+            `;
+            
+            resultadoDiv.innerHTML = html;
+            resultadoDiv.style.display = 'block';
+        }
+
+        function showLoading(show) {
+            document.getElementById('loading').style.display = show ? 'block' : 'none';
+            document.getElementById('analyzeBtn').disabled = show;
+        }
+
+        function showError(message) {
+            const errorDiv = document.getElementById('error');
+            errorDiv.textContent = message;
+            errorDiv.style.display = 'block';
+        }
+
+        function hideError() {
+            document.getElementById('error').style.display = 'none';
+        }
+
+        function hideResult() {
+            document.getElementById('resultado').style.display = 'none';
+        }
+
+        // Permitir drag and drop
+        const uploadSection = document.querySelector('.upload-section');
+        
+        uploadSection.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadSection.style.backgroundColor = '#e2e8f0';
+        });
+        
+        uploadSection.addEventListener('dragleave', (e) => {
+            e.preventDefault();
+            uploadSection.style.backgroundColor = '';
+        });
+        
+        uploadSection.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadSection.style.backgroundColor = '';
+            
+            const files = e.dataTransfer.files;
+            if (files.length > 0 && files[0].type.startsWith('image/')) {
+                document.getElementById('imageInput').files = files;
+            }
+        });
+    </script>
+</body>
+</html>
